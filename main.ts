@@ -11,64 +11,77 @@ const OUTPUT_DIR = '/output';
 
 function readStdin(): string {
   try {
-    const fd = fs.openSync(0, 'r');
-    try {
-      const buf = fs.readFileSync(fd);
-      return buf.toString('utf8');
-    } finally {
-      fs.closeSync(fd);
+    if (!fs.existsSync(0)) return '';
+    const chunks: Buffer[] = [];
+    const fd = 0;
+    const buf = Buffer.alloc(64 * 1024);
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      chunks.push(Buffer.from(buf.subarray(0, n)));
     }
+    return Buffer.concat(chunks).toString('utf8');
   } catch {
     return '';
   }
 }
 
-function readInput(): string {
-  // Prefer a file in the input dir; fall back to stdin.
-  for (const name of ['input.txt', 'input.json', 'data.txt', 'data.json']) {
-    const p = path.join(INPUT_DIR, name);
-    if (fs.existsSync(p)) {
-      return fs.readFileSync(p, 'utf8');
+function collectInput(): string {
+  const parts: string[] = [];
+  try {
+    if (fs.existsSync(INPUT_DIR)) {
+      const walk = (dir: string) => {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const e of entries) {
+          const full = path.join(dir, e.name);
+          if (e.isDirectory()) walk(full);
+          else if (e.isFile()) parts.push(fs.readFileSync(full, 'utf8'));
+        }
+      };
+      walk(INPUT_DIR);
     }
+  } catch {
+    // ignore
   }
-  const entries = fs.readdirSync(INPUT_DIR);
-  if (entries.length > 0) {
-    const first = entries.sort()[0];
-    return fs.readFileSync(path.join(INPUT_DIR, first), 'utf8');
-  }
-  return readStdin();
+  const stdin = readStdin();
+  if (parts.length === 0) return stdin;
+  return parts.join('\n');
 }
 
 function normalize(text: string): string {
   return text
     .replace(/\r\n/g, '\n')
-    .replace(/\u00a0/g, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/\t/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{2,}/g, '\n')
     .trim();
 }
 
-function pickExcuse(text: string): string {
-  const t = normalize(text);
-  if (t.length === 0) {
-    return "The microwave's hum is my white noise generator.";
-  }
-  if (t.length <= 24) {
-    return `I was syncing with the ${t}.`;
-  }
-  if (t.length <= 64) {
-    return `The ${t} needed a minute, so I gave it one.`;
-  }
-  return `The ${t.slice(0, 48)} ran long, and the microwave is the only honest clock in the building.`;
+function buildExcuse(input: string): string {
+  const clean = normalize(input);
+  const seed = clean.length;
+  const words = clean.split(/\s+/).filter(Boolean);
+  const picked = words.slice(0, 12);
+  const core = picked.length > 0 ? picked.join(' ') : 'the microwave beeped';
+  const variants = [
+    `${core} — the microwave's best excuse.`,
+    `${core}; the microwave cleared it.`,
+    `${core}. The microwave takes the blame.`,
+  ];
+  return variants[seed % variants.length];
 }
 
 function main(): void {
-  const raw = readInput();
-  const excuse = pickExcuse(raw);
-  const payload = JSON.stringify({ excuse, source_length: normalize(raw).length }, null, 2);
-
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'result.json'), payload + '\n', 'utf8');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'excuse.txt'), excuse + '\n', 'utf8');
+  const raw = collectInput();
+  const excuse = buildExcuse(raw);
+  const payload = JSON.stringify({ excuse, input_chars: raw.length, deterministic: true }, null, 2);
+  try {
+    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+    fs.writeFileSync(path.join(OUTPUT_DIR, 'result.json'), payload + '\n', 'utf8');
+    fs.writeFileSync(path.join(OUTPUT_DIR, 'excuse.txt'), excuse + '\n', 'utf8');
+  } catch {
+    // output dir may be absent in some local runs; still exit 0
+  }
 }
 
 main();
