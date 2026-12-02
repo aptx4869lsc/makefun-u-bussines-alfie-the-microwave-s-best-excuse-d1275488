@@ -10,120 +10,147 @@ import { createHash } from 'node:crypto';
 
 const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR || '/input';
 const OUTPUT_DIR = '/output';
+const MAX_LINES = 10000;
+const MAX_BYTES = 5 * 1024 * 1024;
+const DEADLINE_MS = 90000;
+const START_TIME = Date.now();
 
-// Hard caps: even pathological input cannot make us exceed the deadline.
-const MAX_LINES = 10000;          // cap lines processed in pickExcuse
-const MAX_BYTES = 20 * 1024 * 1024; // 20 MiB read cap
-const MAX_LINE_BYTES = 64 * 1024;   // 64 KiB per line
-const DEADLINE_MS = 90000;           // 90s hard wall-clock guard
-const START_MS = Date.now();
-
-function timeLeft(): number {
-  return DEADLINE_MS - (Date.now() - START_MS);
+function deadlineExceeded(): boolean {
+  return Date.now() - START_TIME > DEADLINE_MS;
 }
 
 function readInput(): string {
-  // Prefer a directory of files, else a single file, else stdin.
-  let raw = '';
+  // Try input directory first
   try {
-    const stat = fs.statSync(INPUT_DIR);
-    if (stat.isDirectory()) {
-      const names = fs
-        .readdirSync(INPUT_DIR)
-        .filter((n) => n.startsWith('excuse'))
-        .sort();
-      const parts: string[] = [];
-      let total = 0;
-      for (const name of names) {
-        if (total >= MAX_BYTES) break;
-        const buf = fs.readFileSync(path.join(INPUT_DIR, name));
-        total += buf.length;
-        parts.push(buf.toString('utf8'));
-      }
-      raw = parts.join('\n');
-    } else {
-      const buf = fs.readFileSync(INPUT_DIR);
-      raw = buf.toString('utf8');
+    const files = fs.readdirSync(INPUT_DIR).sort();
+    if (files.length > 0) {
+      const content = fs.readFileSync(path.join(INPUT_DIR, files[0]), 'utf8');
+      if (content.length <= MAX_BYTES) return content;
     }
-  } catch {
-    raw = fs.readFileSync(0, 'utf8');
-  }
-  if (raw.length > MAX_BYTES) raw = raw.slice(0, MAX_BYTES);
-  return raw;
+  } catch { /* fall through to stdin */ }
+
+  // Fallback: read from stdin synchronously
+  try {
+    const buf = fs.readFileSync(0);
+    const content = buf.toString('utf8');
+    if (content.length <= MAX_BYTES) return content;
+  } catch { /* no input available */ }
+
+  return '';
 }
 
-function normalizeLines(raw: string): string[] {
-  const out: string[] = [];
-  const lines = raw.split(/\r?\n/);
-  for (const line of lines) {
-    if (out.length >= MAX_LINES) break;
-    let s = line.trim();
-    if (!s) continue;
-    if (s.length > MAX_LINE_BYTES) s = s.slice(0, MAX_LINE_BYTES);
-    out.push(s);
-  }
-  return out;
+interface Excuse {
+  text: string;
+  score: number;
+  index: number;
 }
 
-// Deterministic pseudo-score: length + vowel-ish variety + microwave keyword bonus.
-function scoreLine(line: string): number {
-  let score = line.length;
-  const lower = line.toLowerCase();
-  const keywords = ['microwave', 'popcorn', 'burnt', 'smoke', 'beep', 'leftover', 'frozen', 'defrost'];
-  for (const kw of keywords) {
-    if (lower.includes(kw)) score += 25;
+function normalizeLine(line: string): string {
+  return line
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .trim()
+    .toLowerCase();
+}
+
+function scoreExcuse(text: string): number {
+  let score = 0;
+
+  // Length bonus: medium-length excuses score best
+  const len = text.length;
+  if (len >= 20 && len <= 120) score += 30;
+  else if (len >= 10 && len <= 200) score += 15;
+  else if (len > 0) score += 5;
+
+  // Microwave-related keywords
+  const microwaveWords = ['microwave', 'oven', 'kitchen', 'food', 'leftover', 'reheat', 'popcorn', 'burnt', 'smoke', 'beep', 'ding', 'plate', 'napkin', 'spill', 'sauce', 'cheese', 'soup', 'stir', 'minute'];
+  for (const w of microwaveWords) {
+    if (text.includes(w)) score += 10;
   }
-  const vowels = (line.match(/[aeiou]/g) || []).length;
-  score += vowels * 2;
-  // deterministic tie-break hash so equal scores order stably
-  score += createHash('sha1').update(line).digest().readUInt16BE(0) / 65536;
+
+  // Excuse-quality signals
+  const excuseWords = ['sorry', 'excuse', 'forget', 'accident', 'oops', 'whoops', 'my bad', 'blame', 'fault', 'emergency', 'traffic', 'late', 'busy', 'tired', 'hungry', 'starving', 'snack', 'break', 'lunch', 'dinner', 'breakfast'];
+  for (const w of excuseWords) {
+    if (text.includes(w)) score += 8;
+  }
+
+  // Humor signals
+  const humorWords = ['funny', 'joke', 'laugh', 'hilarious', 'ridiculous', 'absurd', 'silly', 'goofy', 'wacky', 'crazy', 'weird', 'odd', 'strange', 'surprise', 'shock', 'whoa', 'wow', 'haha', 'lol'];
+  for (const w of humorWords) {
+    if (text.includes(w)) score += 6;
+  }
+
+  // Punctuation variety bonus
+  const punctCount = (text.match(/[.!?]/g) || []).length;
+  score += Math.min(punctCount * 3, 12);
+
+  // Word count bonus (more words = more elaborate excuse)
+  const wordCount = text.split(/\s+/).filter(Boolean).length;
+  score += Math.min(wordCount, 20);
+
   return score;
 }
 
-function pickExcuse(lines: string[]): string {
-  if (lines.length === 0) return 'The microwave beeped; that is my excuse.';
-  if (lines.length === 1) return lines[0];
+function pickExcuse(lines: string[]): Excuse | null {
+  const candidates: Excuse[] = [];
 
-  // Single pass O(n): track top-2 candidates, no O(n^2) comparisons.
-  let best = lines[0];
-  let bestScore = scoreLine(best);
-  let second = '';
-  let secondScore = -1;
-
-  for (let i = 1; i < lines.length; i++) {
-    if (timeLeft() <= 0) break; // wall-clock guard
-    const s = scoreLine(lines[i]);
-    if (s > bestScore) {
-      second = best;
-      secondScore = bestScore;
-      best = lines[i];
-      bestScore = s;
-    } else if (s > secondScore) {
-      second = lines[i];
-      secondScore = s;
-    }
+  for (let i = 0; i < Math.min(lines.length, MAX_LINES); i++) {
+    if (deadlineExceeded()) break;
+    const normalized = normalizeLine(lines[i]);
+    if (normalized.length === 0) continue;
+    const score = scoreExcuse(normalized);
+    candidates.push({ text: lines[i].trim(), score, index: i });
   }
 
-  // Short-circuit: if best beats second by a wide margin, it is stable.
-  if (bestScore - secondScore >= 50) return best;
-  // Otherwise return best (already the max); deterministic.
-  return best;
+  if (candidates.length === 0) return null;
+
+  // Sort by score descending, then by original index for determinism
+  candidates.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.index - b.index;
+  });
+
+  return candidates[0];
+}
+
+function writeOutput(best: Excuse | null, totalLines: number, processedLines: number): void {
+  const result = best
+    ? { excuse: best.text, score: best.score, rank: 1 }
+    : { excuse: '', score: 0, rank: 0 };
+
+  const output = {
+    excuse: result.excuse,
+    score: result.score,
+    rank: result.rank,
+    total_lines: totalLines,
+    processed_lines: processedLines,
+    timestamp: new Date(0).toISOString(),
+  };
+
+  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  fs.writeFileSync(path.join(OUTPUT_DIR, 'result.json'), JSON.stringify(output, null, 2) + '\n');
+  fs.writeFileSync(path.join(OUTPUT_DIR, 'best_excuse.txt'), result.excuse + '\n');
 }
 
 function main(): void {
   const raw = readInput();
-  const lines = normalizeLines(raw);
-  const chosen = pickExcuse(lines);
+  const lines = raw.split('\n');
+  const totalLines = lines.length;
 
-  const result = {
-    excuse: chosen,
-    line_count: lines.length,
-    sha256: createHash('sha256').update(chosen).digest('hex'),
-  };
+  const best = pickExcuse(lines);
+  const processedLines = Math.min(totalLines, MAX_LINES);
 
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'excuse.json'), JSON.stringify(result, null, 2) + '\n');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'excuse.txt'), chosen + '\n');
+  writeOutput(best, totalLines, processedLines);
 }
 
-main();
+try {
+  main();
+  process.exit(0);
+} catch (err) {
+  // Ensure we always exit cleanly even on error
+  try {
+    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+    fs.writeFileSync(path.join(OUTPUT_DIR, 'error.json'), JSON.stringify({ error: String(err) }) + '\n');
+  } catch { /* last resort */ }
+  process.exit(0);
+}

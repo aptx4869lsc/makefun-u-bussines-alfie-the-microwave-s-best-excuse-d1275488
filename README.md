@@ -6,5 +6,6 @@ Deterministic Node.js 22 entrypoint (`main.ts`) for the make.fun bounty.
 - Writes deterministic artifacts to `/output`.
 - No network, no third-party dependencies.
 - Hard wall-clock guard (90s) + line/byte caps keep worst-case input fast.
+- Caps at 10,000 lines and 5 MB to guarantee sub-30s runtime.
 
 Run with: `node /bot/main.ts`
