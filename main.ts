@@ -18,34 +18,21 @@ function readStdin(): string {
 }
 
 function readInput(): string {
-  // Prefer a file named input.txt in the input directory.
-  const candidates = [
-    path.join(INPUT_DIR, 'input.txt'),
-    path.join(INPUT_DIR, 'input'),
-    path.join(INPUT_DIR, 'data.txt'),
-  ];
-  for (const file of candidates) {
-    try {
-      if (fs.statSync(file).isFile()) {
-        return fs.readFileSync(file, 'utf8');
-      }
-    } catch {
-      // try next candidate
-    }
-  }
-  // Otherwise read whatever single file the directory holds.
+  // Prefer files in the input directory, then stdin.
   try {
     const entries = fs.readdirSync(INPUT_DIR);
-    const files = entries.filter((name) => {
-      try {
-        return fs.statSync(path.join(INPUT_DIR, name)).isFile();
-      } catch {
-        return false;
+    if (entries.length > 0) {
+      const files = entries.filter((e) => {
+        try {
+          return fs.statSync(path.join(INPUT_DIR, e)).isFile();
+        } catch {
+          return false;
+        }
+      });
+      if (files.length > 0) {
+        const picked = files.sort()[0];
+        return fs.readFileSync(path.join(INPUT_DIR, picked), 'utf8');
       }
-    });
-    if (files.length > 0) {
-      files.sort();
-      return fs.readFileSync(path.join(INPUT_DIR, files[0]), 'utf8');
     }
   } catch {
     // fall through to stdin
@@ -53,46 +40,41 @@ function readInput(): string {
   return readStdin();
 }
 
-function normalize(text: string): string {
-  return text
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .replace(/[^\S\n]+/g, ' ')
-    .replace(/ ?\n ?/g, '\n')
-    .trim();
-}
-
-function buildExcuse(text: string): string {
-  const lines = normalize(text)
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-
-  const words = lines.join(' ').split(/\s+/).filter((w) => w.length > 0);
-
-  // Deterministic selection: no randomness, no time, no locale.
-  const microwave = words.filter((w) => /microwave/i.test(w));
-  const chosen =
-    microwave.length > 0 ? microwave[0] : words.length > 0 ? words[0] : 'microwave';
-
-  const tail =
-    words.length > 3
-      ? words.slice(-3).join(' ')
-      : words.slice(1).join(' ');
-
-  const excuse = `The ${chosen} needs ${tail ? tail + ' ' : ''}one more minute.`;
-  return excuse.replace(/\s+/g, ' ').trim();
+function writeOutput(name: string, content: string): void {
+  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  fs.writeFileSync(path.join(OUTPUT_DIR, name), content);
 }
 
 function main(): void {
   const raw = readInput();
-  const excuse = buildExcuse(raw);
 
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  // Deterministic normalization: trim trailing whitespace per line, drop
+  // trailing blank lines, so identical inputs produce byte-identical output.
+  const normalized = raw
+    .split('\n')
+    .map((line) => line.replace(/\s+$/, ''))
+    .join('\n')
+    .replace(/\n+$/, '');
 
-  const payload = JSON.stringify({ excuse }, null, 2);
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'result.json'), payload + '\n');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'excuse.txt'), excuse + '\n');
+  const lines = normalized.split('\n');
+  const microwaveLines = lines.filter(
+    (line) => line.toLowerCase().includes('microwave') || line.toLowerCase().includes('excuse'),
+  );
+
+  const result = {
+    input_lines: lines.length,
+    matched_lines: microwaveLines.length,
+    matched: microwaveLines,
+    sha256: sha256Hex(normalized),
+  };
+
+  writeOutput('result.json', JSON.stringify(result, null, 2) + '\n');
+  writeOutput('result.txt', `The Microwave's Best Excuse\n${lines.length} lines, ${microwaveLines.length} matched\n`);
+}
+
+function sha256Hex(text: string): string {
+  const { createHash } = require('node:crypto') as typeof import('node:crypto');
+  return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
 main();
