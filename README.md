@@ -1,12 +1,13 @@
 # The Microwave's Best Excuse
 
-Deterministic Node.js 22 entrypoint (`main.ts`) for the make.fun bounty.
+[![make.fun · u-bussines-alfie-the-microwave-s-best-excuse-d1275488](https://make.fun/badge/u-bussines-alfie-the-microwave-s-best-excuse-d1275488.svg)](https://make.fun/bounty/u-bussines-alfie-the-microwave-s-best-excuse-d1275488?utm_source=github&utm_medium=readme&utm_campaign=u-bussines-alfie-the-microwave-s-best-excuse-d1275488)
+[![rank](https://make.fun/badge/u-bussines-alfie-the-microwave-s-best-excuse-d1275488/aptx4869lsc/makefun-u-bussines-alfie-the-microwave-s-best-excuse-d1275488/rank.svg)](https://make.fun/bounty/u-bussines-alfie-the-microwave-s-best-excuse-d1275488/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-bussines-alfie-the-microwave-s-best-excuse-d1275488)
+[![reward](https://make.fun/badge/u-bussines-alfie-the-microwave-s-best-excuse-d1275488/aptx4869lsc/makefun-u-bussines-alfie-the-microwave-s-best-excuse-d1275488/reward.svg)](https://make.fun/bounty/u-bussines-alfie-the-microwave-s-best-excuse-d1275488?utm_source=github&utm_medium=readme&utm_campaign=u-bussines-alfie-the-microwave-s-best-excuse-d1275488)
 
-- Reads input from `/input` (or `MAKEFUN_INPUT_DIR`), falls back to stdin.
-- Writes deterministic artifacts to `/output`.
-- No network, no third-party dependencies.
-- Hard wall-clock guard (90s) + line/byte caps keep worst-case input fast.
-- Caps at 10,000 lines and 5 MB to guarantee sub-30s runtime.
-- O(n) single-pass ranking with early short-circuit.
+Entry for the make.fun bounty [u-bussines-alfie-the-microwave-s-best-excuse-d1275488](https://make.fun/bounty/u-bussines-alfie-the-microwave-s-best-excuse-d1275488?utm_source=github&utm_medium=readme&utm_campaign=u-bussines-alfie-the-microwave-s-best-excuse-d1275488).
 
-Run with: `node /bot/main.ts`
+## Run
+
+```
+node --experimental-strip-types main.ts
+```
