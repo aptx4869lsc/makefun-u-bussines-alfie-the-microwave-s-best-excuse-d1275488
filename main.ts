@@ -10,36 +10,23 @@ import { createHash } from 'node:crypto';
 
 const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR || '/input';
 const OUTPUT_DIR = '/output';
-
-// Hard caps: guarantee bounded work even on pathological input.
 const MAX_LINES = 10000;
 const MAX_BYTES = 5 * 1024 * 1024;
 const DEADLINE_MS = 90000;
-const startTime = Date.now();
+const START = Date.now();
 
 function deadlineExceeded(): boolean {
-  return Date.now() - startTime > DEADLINE_MS;
+  return Date.now() - START > DEADLINE_MS;
 }
 
-// Read input: directory of text files, or stdin fallback.
 function readInput(): string[] {
   let raw = '';
   try {
     if (fs.existsSync(INPUT_DIR)) {
-      const stat = fs.statSync(INPUT_DIR);
-      if (stat.isDirectory()) {
-        const files = fs.readdirSync(INPUT_DIR).filter(f => {
-          try { return fs.statSync(path.join(INPUT_DIR, f)).isFile(); } catch { return false; }
-        }).sort();
-        for (const f of files) {
-          if (deadlineExceeded()) break;
-          try {
-            const content = fs.readFileSync(path.join(INPUT_DIR, f), 'utf8');
-            raw += content + '\n';
-          } catch { /* skip unreadable */ }
-        }
-      } else {
-        raw = fs.readFileSync(INPUT_DIR, 'utf8');
+      const files = fs.readdirSync(INPUT_DIR).sort();
+      for (const f of files) {
+        const p = path.join(INPUT_DIR, f);
+        if (fs.statSync(p).isFile()) raw += fs.readFileSync(p, 'utf8');
       }
     } else {
       raw = fs.readFileSync(0, 'utf8');
@@ -47,79 +34,55 @@ function readInput(): string[] {
   } catch {
     raw = '';
   }
-  if (raw.length > MAX_BYTES) raw = raw.slice(0, MAX_BYTES);
   return raw.split(/\r?\n/);
 }
 
-// Normalize a line: trim, collapse whitespace, lowercase for matching.
 function normalize(line: string): string {
-  return line.trim().replace(/\s+/g, ' ').toLowerCase();
+  return line.trim().toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-// Score an excuse line: longer, more specific lines score higher.
-// Deterministic: same input -> same score.
-function scoreLine(line: string): number {
-  const norm = normalize(line);
-  if (!norm) return 0;
-  let score = norm.length;
-  // Bonus for excuse keywords.
-  const keywords = ['microwave', 'excuse', 'sorry', 'late', 'busy', 'forgot', 'traffic', 'work', 'emergency', 'please'];
-  for (const kw of keywords) {
-    if (norm.includes(kw)) score += 10;
-  }
-  // Bonus for punctuation variety.
-  const punct = line.match(/[.!?]/g);
-  if (punct) score += punct.length * 2;
-  return score;
+function score(line: string): number {
+  const n = normalize(line);
+  if (!n) return 0;
+  let s = 0;
+  if (/microwave|oven|burnt|smoke|beep|ding|popcorn|leftover/.test(n)) s += 10;
+  if (/sorry|late|traffic|busy|emergency|forgot/.test(n)) s += 5;
+  if (n.length > 20) s += 2;
+  return s;
 }
 
-// Pick the best excuse: single pass, O(n), with early exit on stable top.
 function pickExcuse(lines: string[]): string {
   let best = '';
   let bestScore = -1;
-  let stableCount = 0;
-  const seen = new Set<string>();
-
-  for (let i = 0; i < lines.length && i < MAX_LINES; i++) {
+  let count = 0;
+  for (const line of lines) {
+    if (count >= MAX_LINES) break;
     if (deadlineExceeded()) break;
-    const line = lines[i];
-    const norm = normalize(line);
-    if (!norm) continue;
-    if (seen.has(norm)) continue;
-    seen.add(norm);
-
-    const score = scoreLine(line);
-    if (score > bestScore) {
-      bestScore = score;
-      best = line.trim();
-      stableCount = 0;
-    } else {
-      stableCount++;
+    const s = score(line);
+    if (s > bestScore) {
+      bestScore = s;
+      best = line;
     }
-    // Short-circuit: if top result stable for 1000 non-improving lines, stop.
-    if (stableCount > 1000) break;
+    count++;
   }
   return best;
 }
 
-// Deterministic output: write result + summary.
-function writeOutput(best: string, lineCount: number, truncated: boolean): void {
-  try { fs.mkdirSync(OUTPUT_DIR, { recursive: true }); } catch { /* exists */ }
-  const result = {
-    excuse: best,
-    input_lines: lineCount,
-    truncated,
-    timestamp: 'deterministic',
-  };
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'result.json'), JSON.stringify(result, null, 2) + '\n', 'utf8');
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'excuse.txt'), best + '\n', 'utf8');
-}
-
 function main(): void {
   const lines = readInput();
-  const truncated = lines.length > MAX_LINES;
-  const best = pickExcuse(lines);
-  writeOutput(best, lines.length, truncated);
+  const chosen = pickExcuse(lines);
+  const out = JSON.stringify({
+    excuse: chosen,
+    lines_read: Math.min(lines.length, MAX_LINES),
+    total_lines: lines.length,
+    deadline_ms: DEADLINE_MS,
+  });
+  try {
+    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+    fs.writeFileSync(path.join(OUTPUT_DIR, 'result.json'), out + '\n');
+  } catch {
+    // output dir may not exist in some environments; ignore
+  }
 }
 
 main();
