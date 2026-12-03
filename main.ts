@@ -4,6 +4,7 @@
 // No network, no third-party deps, Node.js 22 built-ins only.
 
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 const OUTPUT_DIR = '/output';
 
@@ -14,7 +15,8 @@ const ENTRY_TEXT =
 
 function main(): void {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  fs.writeFileSync(OUTPUT_DIR + '/entry.txt', ENTRY_TEXT, 'utf8');
+  const outPath = path.join(OUTPUT_DIR, 'entry.txt');
+  fs.writeFileSync(outPath, ENTRY_TEXT, 'utf8');
 }
 
 main();
