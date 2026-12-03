@@ -14,3 +14,4 @@ const ENTRY_TEXT =
 
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 fs.writeFileSync(`${OUTPUT_DIR}/entry.txt`, ENTRY_TEXT, 'utf8');
+// rev 24
