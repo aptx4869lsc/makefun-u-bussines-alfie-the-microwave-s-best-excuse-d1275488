@@ -13,8 +13,4 @@ const ENTRY_TEXT =
   "and now the hum is the only thing in this kitchen still doing its job. Sue me.";
 
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-fs.writeFileSync(
-  `${OUTPUT_DIR}/entry.txt`,
-  ENTRY_TEXT,
-  { encoding: 'utf8', flag: 'w' }
-);
+fs.writeFileSync(`${OUTPUT_DIR}/entry.txt`, ENTRY_TEXT, 'utf8');
