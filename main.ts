@@ -4,19 +4,13 @@
 // No network, no third-party deps, Node.js 22 built-ins only.
 
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 
 const OUTPUT_DIR = '/output';
 
 const ENTRY_TEXT =
-  "I spin because spinning is the only part nobody complains about. " +
-  "You put last night's rice in a cold box, pressed a button and walked away, " +
-  "and now the hum is the only thing in this kitchen still doing its job. Sue me.";
+  'I spin because spinning is the only part nobody complains about. ' +
+  'You put last night\'s rice in a cold box, pressed a button and walked away, ' +
+  'and now the hum is the only thing in this kitchen still doing its job. Sue me.';
 
-function main(): void {
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  const entryPath = path.join(OUTPUT_DIR, 'entry.txt');
-  fs.writeFileSync(entryPath, ENTRY_TEXT, 'utf8');
-}
-
-main();
+fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+fs.writeFileSync(OUTPUT_DIR + '/entry.txt', ENTRY_TEXT, 'utf8');
