@@ -13,10 +13,5 @@ const ENTRY_TEXT =
   "You put last night's rice in a cold box, pressed a button and walked away, " +
   "and now the hum is the only thing in this kitchen still doing its job. Sue me.";
 
-function main(): void {
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  const outPath = path.join(OUTPUT_DIR, 'entry.txt');
-  fs.writeFileSync(outPath, ENTRY_TEXT, { encoding: 'utf8' });
-}
-
-main();
+fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+fs.writeFileSync(path.join(OUTPUT_DIR, 'entry.txt'), ENTRY_TEXT, 'utf8');
