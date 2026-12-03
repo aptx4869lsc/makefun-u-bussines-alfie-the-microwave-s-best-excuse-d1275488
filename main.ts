@@ -15,8 +15,8 @@ const ENTRY_TEXT =
 
 function main(): void {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  const entryPath = path.join(OUTPUT_DIR, 'entry.txt');
-  fs.writeFileSync(entryPath, ENTRY_TEXT, 'utf8');
+  const outPath = path.join(OUTPUT_DIR, 'entry.txt');
+  fs.writeFileSync(outPath, ENTRY_TEXT, { encoding: 'utf8' });
 }
 
 main();
